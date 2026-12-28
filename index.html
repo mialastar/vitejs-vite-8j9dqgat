@@ -604,20 +604,16 @@
               <div id="calendar" style="background: #1a1a24; padding: 15px; border-radius: 15px; border: 1px solid var(--accent); min-height: 600px;"></div>
             </div>
 
-            <!-- Onglet Arbre (côté JOUEUR) — MODIFIÉ -->
-            <div id="panel-arbre" class="panel-content">
-              <h3 style="color: var(--accent); text-align: center; margin-bottom: 10px;">Arbre Généalogique</h3>
-              <div class="form-group" style="max-width: 400px; margin: 0 auto 15px;">
-                <label style="text-align: center; display: block;">Choisir un personnage</label>
-                <select id="player-arbre-select" style="width: 100%; padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid var(--accent);">
-                  <option value="">Chargement...</option>
-                </select>
-              </div>
-              <div id="player-arbre-vide-msg" style="display: none; text-align: center; color: gray; font-size: 0.9rem; margin-top: 20px;">
-                Aucun arbre publié pour le moment.
-              </div>
-              <div id="player-arbre-network" style="width: 100%; height: 500px; background: #0f150f; border: 1px solid var(--accent); border-radius: 15px;"></div>
-            </div>
+            <!-- Onglet Arbre (côté JOUEUR) -->
+<div id="panel-arbre" class="panel-content">
+  <h3 style="color: var(--accent); text-align: center; margin-bottom: 15px;">Arbre Généalogique</h3>
+  <div id="player-arbre-vide-msg" style="display: none; text-align: center; color: gray; margin: 20px 0;">
+    Aucun arbre généalogique n'a été publié pour le moment.
+  </div>
+  <div id="player-arbre-img-container" style="width: 100%; border: 1px solid var(--accent); border-radius: 15px; overflow: hidden; background: #0f150f; display: none;">
+    <img id="player-arbre-img" src="" alt="Arbre généalogique" style="width: 100%; height: auto; display: block;" />
+  </div>
+</div>
 
             <!-- Onglet Prophéties -->
             <div id="panel-prophetie" class="panel-content">
@@ -809,56 +805,23 @@
             <div id="dev-membres-list"><p style="color: gray;">Chargement...</p></div>
           </div>
 
-          <!-- L'ÉDITEUR D'ARBRE (TABLEAU BLANC) -->
-          <div id="dev-view-arbre" class="view" style="flex-direction: column; height: 75vh;">
-            <!-- ÉCRAN 1 : LA LISTE DES PERSONNAGES -->
-            <div id="arbre-liste-persos" class="profile-card" style="display: flex; flex-direction: column; gap: 10px; height: 100%; overflow-y: auto;">
-              <h3 style="color: #8b5cf6; margin-bottom: 10px;">Choisir un personnage principal</h3>
-              <p style="color: gray; font-size: 0.9rem; margin-bottom: 15px;">Sélectionne le personnage autour duquel tu veux construire l'arbre.</p>
-              <div id="arbre-persos-container">
-                <p style="color: gray; text-align: center;">Chargement des personnages...</p>
-              </div>
-            </div>
-
-            <!-- ÉCRAN 2 : L'ÉDITEUR (CACHÉ AU DÉPART) -->
-            <div id="arbre-editeur" style="display: none; flex-direction: column; height: 100%;">
-              <!-- HEADER -->
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <div>
-                  <h3 style="color: #8b5cf6; margin: 0;" id="arbre-titre-editeur">Éditeur</h3>
-                  <p style="color: gray; margin: 0; font-size: 0.85rem;" id="arbre-nom-perso">Perso principal : -</p>
-                </div>
-                <div style="display: flex; gap: 10px;">
-                  <button type="button" class="btn-primary" onclick="publierArbre()" style="background: #fbbf24; border-color: #fbbf24; color: #000; padding: 8px 15px;">📢 Publier</button>
-                  <button type="button" class="btn-secondary" onclick="fermerEditeurArbre()" style="padding: 8px 15px;">✖ Quitter</button>
-                </div>
-              </div>
-
-              <!-- LA PAGE BLANCHE -->
-              <div id="arbre-viewport" style="flex: 1; background: #1e1e24; border: 2px solid #333; border-radius: 10px; overflow: hidden; position: relative; cursor: default;">
-                <div id="arbre-board" style="width: 3000px; height: 3000px; position: relative; transform-origin: 0 0; background-image: radial-gradient(#444 1px, transparent 1px); background-size: 20px 20px; background-position: 0 0;">
-                  <svg id="arbre-svg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;"></svg>
-                </div>
-              </div>
-
-              <!-- LA BARRE D'OUTILS -->
-              <div style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 15px; padding: 10px; background: #1a1a24; border-radius: 10px; border: 1px solid #333; flex-wrap: wrap;">
-                <button type="button" id="tool-deplacer" onclick="setTool('deplacer')" style="background: #8b5cf6; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;">✋ Déplacer</button>
-                <button type="button" id="tool-lien" onclick="setTool('lien')" style="background: transparent; color: #ccc; border: 1px solid #555; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;">🔗 Créer un lien</button>
-                <button type="button" id="tool-supprimer" onclick="setTool('supprimer')" style="background: transparent; color: #ef4444; border: 1px solid #ef4444; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;">🗑️ Supprimer</button>
-                <div style="width: 1px; background: #444; margin: 0 10px; align-self: stretch;"></div>
-                <select id="arbre-type-lien" style="padding: 10px; border-radius: 8px; min-width: 130px;">
-                  <option value="parent">👨‍👩‍👧 Parent</option>
-                  <option value="fratrie">👯 Fratrie</option>
-                  <option value="couple">💕 Couple</option>
-                </select>
-                <select id="arbre-select-perso" style="padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid #555; min-width: 160px;">
-                  <option value="">-- Ajouter un perso --</option>
-                </select>
-                <button type="button" onclick="ajouterNoeudArbre()" style="background: #10b981; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer;">➕ Ajouter</button>
-              </div>
-            </div>
-          </div>
+          <!-- L'ARBRE GÉNÉALOGIQUE (IMAGE) -->
+<div id="dev-view-arbre" class="view" style="flex-direction: column; height: 75vh;">
+  <div class="profile-card" style="display: flex; flex-direction: column; gap: 15px; height: 100%; overflow-y: auto; border-color: rgba(139, 92, 246, 0.3);">
+    <h3 style="color: #8b5cf6;">Gestion de l'Arbre Généalogique</h3>
+    <p style="color: gray; font-size: 0.9rem;">Importe l'image de l'arbre généalogique (créée sur un outil externe). Elle sera directement visible par les joueurs.</p>
+    
+    <input type="file" id="dev-arbre-file" accept="image/*" style="padding: 10px; background: rgba(0,0,0,0.5); color: #fff; border-radius: 8px; border: 1px solid #555;" />
+    <button type="button" class="btn-primary" onclick="uploadArbreImage()" style="background: #8b5cf6; border-color: #8b5cf6; padding: 10px;">📤 Enregistrer et Publier l'Image</button>
+    
+    <hr style="border-color: rgba(255,255,255,0.1); width: 100%;" />
+    
+    <h4 style="color: #fff;">Aperçu actuel :</h4>
+    <div id="dev-arbre-preview-container" style="width: 100%; border: 1px solid #444; border-radius: 10px; overflow: hidden; background: #111;">
+      <p style="color: gray; text-align: center; padding: 20px;">Chargement...</p>
+    </div>
+  </div>
+</div>
 
         <nav class="bottom-nav admin-nav" style="border-top-color: #8b5cf6;">
           <button type="button" class="nav-btn active" data-dev-target="accueil"><span class="icon">🔑</span><span class="label">Codes</span></button>
