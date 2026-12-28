@@ -12,7 +12,7 @@
     <!-- FullCalendar v6 -->
     <script defer src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js"></script>
 
-    <!-- Vis.js (Arbre généalogique interactif) -->
+    <!-- Vis.js (Arbre généalogique interactif — côté JOUEUR) -->
     <script defer src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
 
     <!-- PWA Manifest -->
@@ -604,8 +604,18 @@
               <div id="calendar" style="background: #1a1a24; padding: 15px; border-radius: 15px; border: 1px solid var(--accent); min-height: 600px;"></div>
             </div>
 
-            <!-- Onglet Arbre -->
+            <!-- Onglet Arbre (côté JOUEUR) — MODIFIÉ -->
             <div id="panel-arbre" class="panel-content">
+              <h3 style="color: var(--accent); text-align: center; margin-bottom: 10px;">Arbre Généalogique</h3>
+              <div class="form-group" style="max-width: 400px; margin: 0 auto 15px;">
+                <label style="text-align: center; display: block;">Choisir un personnage</label>
+                <select id="player-arbre-select" style="width: 100%; padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid var(--accent);">
+                  <option value="">Chargement...</option>
+                </select>
+              </div>
+              <div id="player-arbre-vide-msg" style="display: none; text-align: center; color: gray; font-size: 0.9rem; margin-top: 20px;">
+                Aucun arbre publié pour le moment.
+              </div>
               <div id="player-arbre-network" style="width: 100%; height: 500px; background: #0f150f; border: 1px solid var(--accent); border-radius: 15px;"></div>
             </div>
 
@@ -800,7 +810,7 @@
           </div>
 
           <!-- L'ÉDITEUR D'ARBRE (TABLEAU BLANC) -->
-          <div id="dev-view-arbre" class="view" style="display: flex; flex-direction: column; height: 75vh;">
+          <div id="dev-view-arbre" class="view" style="flex-direction: column; height: 75vh;">
             <!-- ÉCRAN 1 : LA LISTE DES PERSONNAGES -->
             <div id="arbre-liste-persos" class="profile-card" style="display: flex; flex-direction: column; gap: 10px; height: 100%; overflow-y: auto;">
               <h3 style="color: #8b5cf6; margin-bottom: 10px;">Choisir un personnage principal</h3>
@@ -832,12 +842,17 @@
               </div>
 
               <!-- LA BARRE D'OUTILS -->
-              <div style="display: flex; justify-content: center; gap: 15px; margin-top: 15px; padding: 10px; background: #1a1a24; border-radius: 10px; border: 1px solid #333;">
+              <div style="display: flex; justify-content: center; align-items: center; gap: 15px; margin-top: 15px; padding: 10px; background: #1a1a24; border-radius: 10px; border: 1px solid #333; flex-wrap: wrap;">
                 <button type="button" id="tool-deplacer" onclick="setTool('deplacer')" style="background: #8b5cf6; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;">✋ Déplacer</button>
                 <button type="button" id="tool-lien" onclick="setTool('lien')" style="background: transparent; color: #ccc; border: 1px solid #555; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;">🔗 Créer un lien</button>
                 <button type="button" id="tool-supprimer" onclick="setTool('supprimer')" style="background: transparent; color: #ef4444; border: 1px solid #ef4444; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 1.2rem;">🗑️ Supprimer</button>
-                <div style="width: 1px; background: #444; margin: 0 10px;"></div>
-                <select id="arbre-select-perso" style="padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid #555;">
+                <div style="width: 1px; background: #444; margin: 0 10px; align-self: stretch;"></div>
+                <select id="arbre-type-lien" style="padding: 10px; border-radius: 8px; min-width: 130px;">
+                  <option value="parent">👨‍👩‍👧 Parent</option>
+                  <option value="fratrie">👯 Fratrie</option>
+                  <option value="couple">💕 Couple</option>
+                </select>
+                <select id="arbre-select-perso" style="padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.5); color: #fff; border: 1px solid #555; min-width: 160px;">
                   <option value="">-- Ajouter un perso --</option>
                 </select>
                 <button type="button" onclick="ajouterNoeudArbre()" style="background: #10b981; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer;">➕ Ajouter</button>

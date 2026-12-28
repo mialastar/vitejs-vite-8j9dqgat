@@ -32,6 +32,7 @@ let currentPersoPrincipalId = null;
 let allFichesValidees = [];
 let outilActuel = 'deplacer';
 let premierPersoLien = null;
+let playerArbreNetwork = null; // Instance Vis.js côté joueur
 
 // ==========================================
 // --- GESTION DES ÉCRANS & AUTH ---
@@ -186,6 +187,7 @@ document.querySelectorAll('[data-panel-target]').forEach(btn => {
     if (targetEl) targetEl.classList.add('active');
 
     if (target === 'calendrier') loadPlayerEvents();
+    if (target === 'arbre') loadArbreJoueur(); // 🔥 NOUVEAU
   });
 });
 
@@ -1965,11 +1967,15 @@ document.querySelectorAll('[data-dev-target]').forEach(btn => {
   });
 });
 
-// ==========================================
-// --- ARBRE GÉNÉALOGIQUE (MULTI-ARBRES) ---
-// ==========================================
+// ============================================================
+// ============================================================
+// --- ARBRE GÉNÉALOGIQUE (ÉDITEUR DEV + VUE JOUEUR) ---
+// ============================================================
+// ⚠️ IMPORTANT : Plus de Number() sur les IDs (UUID-safe).
+// ============================================================
+
+// --- CÔTÉ DEV : LISTE DES PERSONNAGES ---
 async function loadArbreDev() {
-  // On s'assure que l'éditeur est caché et la liste affichée
   document.getElementById('arbre-editeur').style.display = 'none';
   document.getElementById('arbre-liste-persos').style.display = 'flex';
   
@@ -1991,15 +1997,22 @@ async function loadArbreDev() {
   container.innerHTML = '';
   allFichesValidees.forEach(fiche => {
     const aUnArbre = arbresMap[fiche.id];
+    const statutArbre = aUnArbre?.statut;
     let img = "https://cdn.discordapp.com/embed/avatars/0.png";
     if (fiche.image_url && fiche.image_url.trim() !== '') img = fiche.image_url.split(',')[0].trim();
+
+    let badge = '';
+    if (aUnArbre) {
+      badge = statutArbre === 'publie' ? '✅ Publié' : '📝 Brouillon';
+    }
 
     const row = document.createElement('div');
     row.style.cssText = "display: flex; justify-content: space-between; align-items: center; padding: 10px; border-bottom: 1px solid rgba(255,255,255,0.1);";
     row.innerHTML = `
       <div style="display: flex; align-items: center; gap: 15px;">
         <div style="width: 40px; height: 40px; border-radius: 50%; background-image: url('${img}'); background-size: cover; background-position: center; border: 1px solid #8b5cf6;"></div>
-        <span style="font-family: var(--font-title); color: #fff; font-size: 1.1rem;">${fiche.nom} ${aUnArbre ? '✅' : ''}</span>
+        <span style="font-family: var(--font-title); color: #fff; font-size: 1.1rem;">${fiche.nom}</span>
+        <span style="font-size: 0.75rem; color: #8b5cf6;">${badge}</span>
       </div>
       <button type="button" onclick="ouvrirEditeurArbre('${fiche.id}')" style="background: #8b5cf6; color: white; border: none; padding: 8px 15px; border-radius: 8px; cursor: pointer;">Ouvrir l'arbre</button>
     `;
@@ -2007,24 +2020,25 @@ async function loadArbreDev() {
   });
 }
 
+// --- CÔTÉ DEV : OUVRIR L'ÉDITEUR ---
 window.ouvrirEditeurArbre = async function(ficheId) {
   currentPersoPrincipalId = ficheId;
   const fiche = allFichesValidees.find(f => String(f.id) === String(ficheId));
   if (!fiche) return alert("Erreur : Personnage introuvable.");
 
-  let { data: arbreExistant } = await supabase.from('arbres').select('*').eq('personnage_principal_id', Number(ficheId)).maybeSingle();
+  let { data: arbreExistant } = await supabase.from('arbres').select('*').eq('personnage_principal_id', ficheId).maybeSingle();
 
   if (!arbreExistant) {
     const { data: nouvelArbre, error } = await supabase.from('arbres').insert({
       nom: "Arbre de " + fiche.nom,
-      personnage_principal_id: Number(ficheId),
+      personnage_principal_id: ficheId,
       statut: 'brouillon'
     }).select().single();
     
     if (error) return alert("Erreur lors de la création de l'arbre : " + error.message);
     currentArbreId = nouvelArbre.id;
     
-    await supabase.from('positions_arbres').insert({ arbre_id: currentArbreId, fiche_id: Number(ficheId), x: 1500, y: 1500 });
+    await supabase.from('positions_arbres').insert({ arbre_id: currentArbreId, fiche_id: ficheId, x: 1500, y: 1500 });
   } else {
     currentArbreId = arbreExistant.id;
   }
@@ -2042,24 +2056,30 @@ window.ouvrirEditeurArbre = async function(ficheId) {
 
   const board = document.getElementById('arbre-board');
   const viewport = document.getElementById('arbre-viewport');
-  if (!panzoomArbre) {
-    panzoomArbre = Panzoom(board, { maxScale: 3, minScale: 0.1, startScale: 1, cursor: 'grab' });
-    viewport.addEventListener('wheel', (e) => {
-      if (outilActuel === 'deplacer') panzoomArbre.zoomWithWheel(e);
-    });
+  
+  // Détruit l'ancien panzoom si on change d'arbre
+  if (panzoomArbre) {
+    panzoomArbre.destroy();
+    panzoomArbre = null;
   }
   
-  setTimeout(() => { panzoomArbre.pan(-1100, -1100); }, 100);
+  panzoomArbre = Panzoom(board, { maxScale: 3, minScale: 0.1, startScale: 0.5, cursor: 'grab' });
+  viewport.addEventListener('wheel', (e) => {
+    if (outilActuel === 'deplacer') panzoomArbre.zoomWithWheel(e);
+  });
 
+  setTool('deplacer');
   chargerArbreSelectionne();
 };
 
 window.fermerEditeurArbre = function() {
   document.getElementById('arbre-editeur').style.display = 'none';
   document.getElementById('arbre-liste-persos').style.display = 'flex';
+  if (panzoomArbre) { panzoomArbre.destroy(); panzoomArbre = null; }
   loadArbreDev();
 };
 
+// --- CÔTÉ DEV : OUTILS ---
 window.setTool = function(tool) {
   outilActuel = tool;
   premierPersoLien = null;
@@ -2072,8 +2092,12 @@ window.setTool = function(tool) {
   document.getElementById('tool-supprimer').style.color = tool === 'supprimer' ? 'white' : '#ef4444';
 
   document.getElementById('arbre-viewport').style.cursor = tool === 'deplacer' ? 'grab' : 'crosshair';
+  
+  // Reset des bordures vertes si on change d'outil
+  document.querySelectorAll('.arbre-node').forEach(n => n.style.borderColor = '#8b5cf6');
 };
 
+// --- CÔTÉ DEV : CHARGER L'ARBRE ---
 async function chargerArbreSelectionne() {
   if (!currentArbreId) return;
   const { data: positions } = await supabase.from('positions_arbres').select('*').eq('arbre_id', currentArbreId);
@@ -2089,11 +2113,15 @@ async function chargerArbreSelectionne() {
   renderArbreBoard();
 }
 
+// --- CÔTÉ DEV : RENDU ---
 function renderArbreBoard() {
   const board = document.getElementById('arbre-board');
   const svg = document.getElementById('arbre-svg');
   board.querySelectorAll('.arbre-node').forEach(n => n.remove());
   svg.innerHTML = '';
+
+  // Calcul du centre de chaque nœud (car CSS translate(-50%,-50%) centre sur x,y)
+  const NODE_SIZE = 80;
 
   liensArbreData.forEach(lien => {
     const n1 = nodesArbreData[lien.personnage_1_id];
@@ -2101,8 +2129,9 @@ function renderArbreBoard() {
     if (!n1 || !n2) return;
     let color = lien.type_relation === 'parent' ? '#fbbf24' : lien.type_relation === 'fratrie' ? '#60a5fa' : '#ef4444';
     const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    line.setAttribute('x1', n1.x + 40); line.setAttribute('y1', n1.y + 40);
-    line.setAttribute('x2', n2.x + 40); line.setAttribute('y2', n2.y + 40);
+    // Coordonnées CENTRE des nœuds
+    line.setAttribute('x1', n1.x); line.setAttribute('y1', n1.y);
+    line.setAttribute('x2', n2.x); line.setAttribute('y2', n2.y);
     line.setAttribute('stroke', color); line.setAttribute('stroke-width', '6');
     svg.appendChild(line);
   });
@@ -2114,7 +2143,7 @@ function renderArbreBoard() {
     const div = document.createElement('div');
     div.className = 'arbre-node';
     div.id = `node-${node.id}`;
-    div.style.cssText = `position: absolute; width: 80px; height: 80px; border-radius: 50%; background-image: url('${img}'); background-size: cover; background-position: center; border: 4px solid #8b5cf6; left: ${node.x}px; top: ${node.y}px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5);`;
+    div.style.cssText = `position: absolute; width: ${NODE_SIZE}px; height: ${NODE_SIZE}px; border-radius: 50%; background-image: url('${img}'); background-size: cover; background-position: center; border: 4px solid #8b5cf6; left: ${node.x}px; top: ${node.y}px; cursor: pointer; box-shadow: 0 4px 10px rgba(0,0,0,0.5);`;
     div.innerHTML = `<span style="position: absolute; bottom: -25px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: white; padding: 3px 10px; border-radius: 10px; font-size: 0.7rem; white-space: nowrap;">${node.nom}</span>`;
     
     div.onpointerdown = (e) => {
@@ -2130,6 +2159,7 @@ function renderArbreBoard() {
   });
 }
 
+// --- CÔTÉ DEV : DRAG ---
 let isDragging = false;
 function startDrag(e, elmnt, ficheId) {
   isDragging = true;
@@ -2146,6 +2176,7 @@ function startDrag(e, elmnt, ficheId) {
     nodesArbreData[ficheId].x = startLeft + dx;
     nodesArbreData[ficheId].y = startTop + dy;
     
+    // Redessine les lignes (centrées)
     const svg = document.getElementById('arbre-svg');
     svg.innerHTML = '';
     liensArbreData.forEach(lien => {
@@ -2153,7 +2184,8 @@ function startDrag(e, elmnt, ficheId) {
       if (!n1 || !n2) return;
       let color = lien.type_relation === 'parent' ? '#fbbf24' : lien.type_relation === 'fratrie' ? '#60a5fa' : '#ef4444';
       const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-      line.setAttribute('x1', n1.x + 40); line.setAttribute('y1', n1.y + 40); line.setAttribute('x2', n2.x + 40); line.setAttribute('y2', n2.y + 40);
+      line.setAttribute('x1', n1.x); line.setAttribute('y1', n1.y);
+      line.setAttribute('x2', n2.x); line.setAttribute('y2', n2.y);
       line.setAttribute('stroke', color); line.setAttribute('stroke-width', '6'); svg.appendChild(line);
     });
   }
@@ -2162,13 +2194,14 @@ function startDrag(e, elmnt, ficheId) {
     isDragging = false;
     document.removeEventListener('pointermove', onMove);
     document.removeEventListener('pointerup', onUp);
-    supabase.from('positions_arbres').update({ x: nodesArbreData[ficheId].x, y: nodesArbreData[ficheId].y }).eq('fiche_id', Number(ficheId)).eq('arbre_id', currentArbreId).then();
+    supabase.from('positions_arbres').update({ x: nodesArbreData[ficheId].x, y: nodesArbreData[ficheId].y }).eq('fiche_id', ficheId).eq('arbre_id', currentArbreId).then();
   }
 
   document.addEventListener('pointermove', onMove);
   document.addEventListener('pointerup', onUp);
 }
 
+// --- CÔTÉ DEV : CRÉER UN LIEN (utilise #arbre-type-lien) ---
 async function creerLien(ficheId) {
   const nodeEl = document.getElementById(`node-${ficheId}`);
   
@@ -2177,23 +2210,21 @@ async function creerLien(ficheId) {
     nodeEl.style.borderColor = '#10b981';
     return;
   }
-  if (premierPersoLien === ficheId) {
+  if (String(premierPersoLien) === String(ficheId)) {
     nodeEl.style.borderColor = '#8b5cf6';
     premierPersoLien = null;
     return;
   }
 
-  const type = prompt("Type de lien ? (parent, fratrie, couple)", "parent");
-  if (!type || !['parent', 'fratrie', 'couple'].includes(type.toLowerCase())) {
-    document.getElementById(`node-${premierPersoLien}`).style.borderColor = '#8b5cf6';
-    premierPersoLien = null; return;
-  }
+  // Type lu depuis le <select>
+  const typeSelect = document.getElementById('arbre-type-lien');
+  const type = typeSelect ? typeSelect.value : 'parent';
 
   const { error } = await supabase.from('relations_arbres').insert({
     arbre_id: currentArbreId,
-    personnage_1_id: Number(premierPersoLien),
-    personnage_2_id: Number(ficheId),
-    type_relation: type.toLowerCase()
+    personnage_1_id: premierPersoLien,
+    personnage_2_id: ficheId,
+    type_relation: type
   });
 
   if (error) {
@@ -2205,41 +2236,208 @@ async function creerLien(ficheId) {
   }
 }
 
+// --- CÔTÉ DEV : AJOUTER UN NŒUD ---
 window.ajouterNoeudArbre = async function() {
   const select = document.getElementById('arbre-select-perso');
   const ficheId = select.value;
   if (!ficheId) return;
+
+  // Vérifie que le perso n'est pas déjà dans l'arbre
+  const { data: existing } = await supabase.from('positions_arbres')
+    .select('*').eq('arbre_id', currentArbreId).eq('fiche_id', ficheId).maybeSingle();
+  
+  if (existing) {
+    alert("Ce personnage est déjà dans l'arbre !");
+    return;
+  }
   
   const x = 1400 + (Math.random() * 400);
   const y = 1400 + (Math.random() * 400);
 
-  await supabase.from('positions_arbres').insert({ arbre_id: currentArbreId, fiche_id: Number(ficheId), x, y });
+  const { error } = await supabase.from('positions_arbres').insert({ arbre_id: currentArbreId, fiche_id: ficheId, x, y });
+  
+  if (error) { alert("Erreur : " + error.message); return; }
   
   select.value = '';
   setTool('deplacer');
   chargerArbreSelectionne();
 };
 
+// --- CÔTÉ DEV : SUPPRIMER UN NŒUD ---
 window.supprimerPersoArbre = async function(ficheId) {
-  if (ficheId === currentPersoPrincipalId) return alert("Impossible de supprimer le perso principal.");
+  if (String(ficheId) === String(currentPersoPrincipalId)) return alert("Impossible de supprimer le perso principal.");
   if (!confirm("Supprimer ce personnage de l'arbre ?")) return;
 
-  await supabase.from('positions_arbres').delete().eq('fiche_id', Number(ficheId)).eq('arbre_id', currentArbreId);
-  await supabase.from('relations_arbres').delete().or(`personnage_1_id.eq.${ficheId},personnage_2_id.eq.${ficheId}`).eq('arbre_id', currentArbreId);
+  await supabase.from('positions_arbres').delete().eq('fiche_id', ficheId).eq('arbre_id', currentArbreId);
+  await supabase.from('relations_arbres').delete()
+    .eq('arbre_id', currentArbreId)
+    .or(`personnage_1_id.eq.${ficheId},personnage_2_id.eq.${ficheId}`);
   
   chargerArbreSelectionne();
 };
 
+// --- CÔTÉ DEV : PUBLIER ---
 window.publierArbre = async function() {
   if (!currentArbreId) return;
-  if (!confirm("Publier cet arbre ?")) return;
+  if (!confirm("Publier cet arbre ? Il deviendra visible par les joueurs.")) return;
   const { error } = await supabase.from('arbres').update({ statut: 'publie' }).eq('id', currentArbreId);
   if (error) alert("Erreur : " + error.message);
   else {
-    alert("Arbre publié !");
+    alert("✅ Arbre publié !");
     fermerEditeurArbre();
   }
 };
+
+// ============================================================
+// --- CÔTÉ JOUEUR : VUE DE L'ARBRE (Vis.js) ---
+// ============================================================
+async function loadArbreJoueur() {
+  const select = document.getElementById('player-arbre-select');
+  const networkContainer = document.getElementById('player-arbre-network');
+  const videMsg = document.getElementById('player-arbre-vide-msg');
+
+  if (!select || !networkContainer) return;
+
+  // Charge tous les arbres publiés
+  const { data: arbresPublies, error } = await supabase
+    .from('arbres')
+    .select('*')
+    .eq('statut', 'publie');
+
+  if (error || !arbresPublies || arbresPublies.length === 0) {
+    select.innerHTML = '<option value="">Aucun arbre publié</option>';
+    if (videMsg) videMsg.style.display = 'block';
+    networkContainer.style.display = 'none';
+    return;
+  }
+
+  // Récupère les infos des personnages principaux
+  const fichesIds = arbresPublies.map(a => a.personnage_principal_id);
+  const { data: fichesPrincipales } = await supabase
+    .from('fiches_oc')
+    .select('id, nom')
+    .in('id', fichesIds);
+
+  const fichesMap = {};
+  (fichesPrincipales || []).forEach(f => fichesMap[f.id] = f);
+
+  // Remplit le select
+  select.innerHTML = '<option value="">Choisir un arbre...</option>';
+  arbresPublies.forEach(arbre => {
+    const fiche = fichesMap[arbre.personnage_principal_id];
+    if (fiche) {
+      select.innerHTML += `<option value="${arbre.id}">${fiche.nom}</option>`;
+    }
+  });
+
+  if (videMsg) videMsg.style.display = 'none';
+  networkContainer.style.display = 'block';
+
+  // Réinitialise le réseau
+  if (playerArbreNetwork) {
+    playerArbreNetwork.destroy();
+    playerArbreNetwork = null;
+  }
+
+  // Listener (on retire avant pour éviter les doublons)
+  select.onchange = () => {
+    if (select.value) renderArbreJoueur(select.value);
+    else if (playerArbreNetwork) { playerArbreNetwork.destroy(); playerArbreNetwork = null; }
+  };
+
+  // Charge le premier par défaut
+  if (arbresPublies.length > 0) {
+    select.value = arbresPublies[0].id;
+    renderArbreJoueur(arbresPublies[0].id);
+  }
+}
+
+async function renderArbreJoueur(arbreId) {
+  const networkContainer = document.getElementById('player-arbre-network');
+  if (!networkContainer) return;
+
+  if (typeof vis === 'undefined') {
+    networkContainer.innerHTML = '<p style="color: red; text-align: center;">Erreur : Vis.js n\'a pas chargé.</p>';
+    return;
+  }
+
+  const { data: positions } = await supabase.from('positions_arbres').select('*').eq('arbre_id', arbreId);
+  const { data: liens } = await supabase.from('relations_arbres').select('*').eq('arbre_id', arbreId);
+
+  if (!positions || positions.length === 0) {
+    networkContainer.innerHTML = '<p style="color: gray; text-align: center;">Cet arbre est vide.</p>';
+    return;
+  }
+
+  // Charge les fiches
+  const fichesIds = positions.map(p => p.fiche_id);
+  const { data: fiches } = await supabase.from('fiches_oc').select('id, nom, clan, image_url').in('id', fichesIds);
+  const fichesMap = {};
+  (fiches || []).forEach(f => fichesMap[f.id] = f);
+
+  // Convertit en nœuds Vis.js
+  const visNodes = positions.map(p => {
+    const fiche = fichesMap[p.fiche_id];
+    if (!fiche) return null;
+    let img = "https://cdn.discordapp.com/embed/avatars/0.png";
+    if (fiche.image_url && fiche.image_url.trim() !== '') img = fiche.image_url.split(',')[0].trim();
+    return {
+      id: fiche.id,
+      label: fiche.nom,
+      shape: 'circularImage',
+      image: img,
+      size: 35,
+      font: { color: '#fff', face: 'Montserrat', size: 14, strokeWidth: 3, strokeColor: '#000' },
+      borderWidth: 3,
+      color: { border: '#8b5cf6' }
+    };
+  }).filter(Boolean);
+
+  // Convertit en edges Vis.js
+  const visEdges = (liens || []).map(l => {
+    let color = l.type_relation === 'parent' ? '#fbbf24' : l.type_relation === 'fratrie' ? '#60a5fa' : '#ef4444';
+    return {
+      from: l.personnage_1_id,
+      to: l.personnage_2_id,
+      color: { color },
+      width: 3,
+      smooth: { type: 'continuous' }
+    };
+  });
+
+  const data = { nodes: visNodes, edges: visEdges };
+  const options = {
+    nodes: { chosen: false },
+    edges: { chosen: false },
+    physics: {
+      enabled: true,
+      barnesHut: {
+        gravitationalConstant: -8000,
+        centralGravity: 0.3,
+        springLength: 200,
+        springConstant: 0.04,
+        damping: 0.09
+      },
+      stabilization: { iterations: 200 }
+    },
+    interaction: {
+      dragNodes: true,
+      dragView: true,
+      zoomView: true,
+      navigationButtons: true,
+      keyboard: false
+    },
+    layout: { improvedLayout: true }
+  };
+
+  // Détruit l'ancien réseau
+  if (playerArbreNetwork) {
+    playerArbreNetwork.destroy();
+    playerArbreNetwork = null;
+  }
+
+  playerArbreNetwork = new vis.Network(networkContainer, data, options);
+}
 
 // ==========================================
 // --- CALENDRIER : CONFIG ÉVÉNEMENTS ---
