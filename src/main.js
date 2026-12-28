@@ -23,16 +23,8 @@ let currentChatUserName = "";
 let isSubmittingEvent = false;
 let myCalendar = null;
 
-// Variables pour l'arbre généalogique
-let nodesArbreData = {};
-let liensArbreData = [];
-let panzoomArbre = null;
-let currentArbreId = null;
-let currentPersoPrincipalId = null;
-let allFichesValidees = [];
-let outilActuel = 'deplacer';
-let premierPersoLien = null;
-let playerArbreNetwork = null; // Instance Vis.js côté joueur
+// Variables pour l'arbre généalogique (stockage JSON dans config)
+let arbreFichesCache = []; // Liste des fiches validées côté DEV
 
 // ==========================================
 // --- GESTION DES ÉCRANS & AUTH ---
@@ -187,7 +179,7 @@ document.querySelectorAll('[data-panel-target]').forEach(btn => {
     if (targetEl) targetEl.classList.add('active');
 
     if (target === 'calendrier') loadPlayerEvents();
-    if (target === 'arbre') loadArbreJoueur(); // 🔥 NOUVEAU
+    if (target === 'arbre') loadArbreJoueur();
   });
 });
 
@@ -1968,58 +1960,178 @@ document.querySelectorAll('[data-dev-target]').forEach(btn => {
 });
 
 // ============================================================
-// --- ARBRE GÉNÉALOGIQUE (IMAGE SIMPLE) ---
+// --- ARBRE GÉNÉALOGIQUE (IMAGE + PERSONNAGES CONCERNÉS) ---
 // ============================================================
 async function loadArbreDev() {
-  const container = document.getElementById('dev-arbre-preview-container');
-  if (!container) return;
-  container.innerHTML = '<p style="color: gray; text-align: center; padding: 20px;">Chargement...</p>';
+  // Charge les fiches validées pour les cases à cocher
+  const { data: fiches } = await supabase.from('fiches_oc').select('id, nom').eq('statut', 'Validée').order('nom');
+  arbreFichesCache = fiches || [];
 
-  const { data } = await supabase.from('config').select('value').eq('key', 'arbre_image_url').maybeSingle();
-  if (data && data.value) {
-    container.innerHTML = `<img src="${data.value}" style="width: 100%; height: auto; display: block;" />`;
-  } else {
-    container.innerHTML = '<p style="color: gray; text-align: center; padding: 20px;">Aucune image publiée.</p>';
+  const checkContainer = document.getElementById('dev-arbre-persos-list');
+  if (checkContainer) {
+    if (arbreFichesCache.length === 0) {
+      checkContainer.innerHTML = '<p style="color: gray; font-size: 0.85rem;">Aucune fiche validée.</p>';
+    } else {
+      checkContainer.innerHTML = arbreFichesCache.map(f => 
+        `<label><input type="checkbox" class="arbre-perso-checkbox" value="${f.id}" /><span>${f.nom}</span></label>`
+      ).join('');
+    }
   }
+
+  await renderArbreListDev();
 }
 
-window.uploadArbreImage = async function() {
-  const fileInput = document.getElementById('dev-arbre-file');
-  if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
-    return alert("Choisis une image d'abord !");
+async function renderArbreListDev() {
+  const listEl = document.getElementById('dev-arbre-list');
+  if (!listEl) return;
+
+  const { data: configData } = await supabase.from('config').select('value').eq('key', 'arbres_data').maybeSingle();
+  let arbres = [];
+  try { arbres = configData?.value ? JSON.parse(configData.value) : []; } catch(e) { arbres = []; }
+
+  if (arbres.length === 0) {
+    listEl.innerHTML = '<p style="color: gray; text-align: center; padding: 15px;">Aucun arbre publié pour le moment.</p>';
+    return;
   }
+
+  listEl.innerHTML = '';
+  arbres.forEach((arbre, idx) => {
+    const noms = (arbre.personnages_ids || []).map(id => {
+      const f = arbreFichesCache.find(x => String(x.id) === String(id));
+      return f ? f.nom : '?';
+    }).join(', ');
+
+    const card = document.createElement('div');
+    card.className = 'profile-card';
+    card.style.marginBottom = '10px';
+    card.style.padding = '15px';
+    card.innerHTML = `
+      <h4 style="color: var(--accent); margin-bottom: 5px; font-family: var(--font-title);">${arbre.titre || 'Sans titre'}</h4>
+      <p style="font-size: 0.8rem; color: gray; margin-bottom: 10px;">👥 ${noms || 'Aucun personnage'}</p>
+      <img src="${arbre.image_url}" style="width: 100%; max-height: 180px; object-fit: contain; background: #111; border-radius: 8px; margin-bottom: 10px; display: block;" />
+      <button class="btn-action btn-supprimer" style="padding: 8px;" onclick="supprimerArbre(${idx})">🗑️ Supprimer cet arbre</button>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+window.uploadArbre = async function() {
+  const titre = document.getElementById('dev-arbre-titre')?.value?.trim();
+  const fileInput = document.getElementById('dev-arbre-file');
+
+  if (!titre) return alert("⚠️ Donne un titre à l'arbre.");
+  if (!fileInput || !fileInput.files || fileInput.files.length === 0) return alert("⚠️ Choisis une image.");
+
+  const checkedBoxes = document.querySelectorAll('.arbre-perso-checkbox:checked');
+  const personnagesIds = Array.from(checkedBoxes).map(cb => cb.value);
+
+  if (personnagesIds.length === 0) return alert("⚠️ Coche au moins un personnage mentionné dans l'arbre.");
+
   const file = fileInput.files[0];
   const fileName = `arbre_${Date.now()}_${file.name.replace(/\s/g, '_')}`;
-  
+
   const { error: uploadError } = await supabase.storage.from('fiches-images').upload(fileName, file);
   if (uploadError) return alert("Erreur upload : " + uploadError.message);
 
   const { data: urlData } = supabase.storage.from('fiches-images').getPublicUrl(fileName);
   const publicUrl = urlData.publicUrl;
 
-  const { error: dbError } = await supabase.from('config').upsert({ key: 'arbre_image_url', value: publicUrl });
+  const { data: configData } = await supabase.from('config').select('value').eq('key', 'arbres_data').maybeSingle();
+  let arbres = [];
+  try { arbres = configData?.value ? JSON.parse(configData.value) : []; } catch(e) { arbres = []; }
+
+  arbres.push({
+    id: Date.now().toString(),
+    titre,
+    image_url: publicUrl,
+    personnages_ids: personnagesIds,
+    created_at: new Date().toISOString()
+  });
+
+  const { error: dbError } = await supabase.from('config').upsert({ key: 'arbres_data', value: JSON.stringify(arbres) });
   if (dbError) return alert("Erreur sauvegarde : " + dbError.message);
 
-  alert("✅ Arbre publié pour tous les joueurs !");
+  alert("✅ Arbre publié ! Il est visible par les joueurs concernés.");
+  document.getElementById('dev-arbre-titre').value = '';
   fileInput.value = '';
-  loadArbreDev();
+  document.querySelectorAll('.arbre-perso-checkbox').forEach(cb => cb.checked = false);
+  await renderArbreListDev();
+};
+
+window.supprimerArbre = async function(idx) {
+  if (!confirm("⚠️ Supprimer définitivement cet arbre ?")) return;
+
+  const { data: configData } = await supabase.from('config').select('value').eq('key', 'arbres_data').maybeSingle();
+  let arbres = [];
+  try { arbres = configData?.value ? JSON.parse(configData.value) : []; } catch(e) { arbres = []; }
+
+  arbres.splice(idx, 1);
+
+  const { error } = await supabase.from('config').upsert({ key: 'arbres_data', value: JSON.stringify(arbres) });
+  if (error) return alert("Erreur : " + error.message);
+
+  await renderArbreListDev();
 };
 
 async function loadArbreJoueur() {
-  const img = document.getElementById('player-arbre-img');
-  const container = document.getElementById('player-arbre-img-container');
+  const listEl = document.getElementById('player-arbre-list');
   const videMsg = document.getElementById('player-arbre-vide-msg');
-  if (!img || !container) return;
+  if (!listEl) return;
 
-  const { data } = await supabase.from('config').select('value').eq('key', 'arbre_image_url').maybeSingle();
-  if (data && data.value) {
-    img.src = data.value;
-    container.style.display = 'block';
-    if (videMsg) videMsg.style.display = 'none';
-  } else {
-    container.style.display = 'none';
-    if (videMsg) videMsg.style.display = 'block';
+  listEl.innerHTML = '<p style="color: gray; text-align: center; padding: 15px;">Chargement...</p>';
+  if (videMsg) videMsg.style.display = 'none';
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) { listEl.innerHTML = ''; return; }
+
+  const { data: mesFiches } = await supabase.from('fiches_oc').select('id').eq('user_id', user.id).eq('statut', 'Validée');
+  const mesIds = (mesFiches || []).map(f => String(f.id));
+
+  if (mesIds.length === 0) {
+    listEl.innerHTML = '';
+    if (videMsg) {
+      videMsg.textContent = "Vous n'avez aucun personnage validé, donc aucun arbre ne vous concerne.";
+      videMsg.style.display = 'block';
+    }
+    return;
   }
+
+  const { data: configData } = await supabase.from('config').select('value').eq('key', 'arbres_data').maybeSingle();
+  let arbres = [];
+  try { arbres = configData?.value ? JSON.parse(configData.value) : []; } catch(e) { arbres = []; }
+
+  const mesArbres = arbres.filter(a => (a.personnages_ids || []).some(id => mesIds.includes(String(id))));
+
+  if (mesArbres.length === 0) {
+    listEl.innerHTML = '';
+    if (videMsg) {
+      videMsg.textContent = "Aucun arbre généalogique ne mentionne vos personnages pour le moment.";
+      videMsg.style.display = 'block';
+    }
+    return;
+  }
+
+  // Récupère les noms de tous les personnages mentionnés
+  const allIds = [...new Set(mesArbres.flatMap(a => a.personnages_ids || []))];
+  const { data: fichesNoms } = await supabase.from('fiches_oc').select('id, nom').in('id', allIds);
+  const nomsMap = {};
+  (fichesNoms || []).forEach(f => nomsMap[String(f.id)] = f.nom);
+
+  listEl.innerHTML = '';
+  mesArbres.forEach(arbre => {
+    const noms = (arbre.personnages_ids || []).map(id => nomsMap[String(id)] || '?').join(', ');
+
+    const card = document.createElement('div');
+    card.style.cssText = 'margin-bottom: 20px; border: 1px solid var(--accent); border-radius: 15px; overflow: hidden; background: #0f150f;';
+    card.innerHTML = `
+      <div style="padding: 10px 15px; background: rgba(251,191,36,0.1); border-bottom: 1px solid var(--accent);">
+        <h4 style="font-family: var(--font-title); color: var(--accent); margin: 0; font-size: 1.1rem;">${arbre.titre}</h4>
+        <p style="font-size: 0.75rem; color: gray; margin: 3px 0 0;">👥 ${noms}</p>
+      </div>
+      <img src="${arbre.image_url}" style="width: 100%; height: auto; display: block;" />
+    `;
+    listEl.appendChild(card);
+  });
 }
 
 // ==========================================
