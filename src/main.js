@@ -23,8 +23,13 @@ let currentChatUserName = "";
 let isSubmittingEvent = false;
 let myCalendar = null;
 
-// Variables pour l'arbre généalogique (stockage JSON dans config)
-let arbreFichesCache = []; // Liste des fiches validées côté DEV
+// Arbre généalogique (stockage JSON dans config)
+let arbreFichesCache = [];
+
+// Prophéties
+let currentProphetieEditId = null;
+let playerProphetieCache = [];
+let playerProphetieFiltre = 'Toutes';
 
 // ==========================================
 // --- GESTION DES ÉCRANS & AUTH ---
@@ -180,6 +185,7 @@ document.querySelectorAll('[data-panel-target]').forEach(btn => {
 
     if (target === 'calendrier') loadPlayerEvents();
     if (target === 'arbre') loadArbreJoueur();
+    if (target === 'prophetie') loadProphetieJoueur();
   });
 });
 
@@ -1154,7 +1160,7 @@ document.getElementById('btn-quit-panel-chef')?.addEventListener('click', () => 
 });
 
 // ==========================================
-// --- ADMIN : FICHES, MEMBRES, TICKETS ---
+// --- ADMIN : FICHES, MEMBRES, TICKETS, PROPHÉTIES ---
 // ==========================================
 document.querySelectorAll('[data-admin-target]').forEach(btn => {
   btn.addEventListener('click', (e) => {
@@ -1166,6 +1172,7 @@ document.querySelectorAll('[data-admin-target]').forEach(btn => {
     document.getElementById(`admin-view-${target}`).classList.add('active');
 
     if (target === 'calendrier') loadAdminEvents();
+    if (target === 'prophetie') loadAdminProphetie();
   });
 });
 
@@ -1963,7 +1970,6 @@ document.querySelectorAll('[data-dev-target]').forEach(btn => {
 // --- ARBRE GÉNÉALOGIQUE (IMAGE + PERSONNAGES CONCERNÉS) ---
 // ============================================================
 async function loadArbreDev() {
-  // Charge les fiches validées pour les cases à cocher
   const { data: fiches } = await supabase.from('fiches_oc').select('id, nom').eq('statut', 'Validée').order('nom');
   arbreFichesCache = fiches || [];
 
@@ -2111,7 +2117,6 @@ async function loadArbreJoueur() {
     return;
   }
 
-  // Récupère les noms de tous les personnages mentionnés
   const allIds = [...new Set(mesArbres.flatMap(a => a.personnages_ids || []))];
   const { data: fichesNoms } = await supabase.from('fiches_oc').select('id, nom').in('id', allIds);
   const nomsMap = {};
@@ -2129,6 +2134,238 @@ async function loadArbreJoueur() {
         <p style="font-size: 0.75rem; color: gray; margin: 3px 0 0;">👥 ${noms}</p>
       </div>
       <img src="${arbre.image_url}" style="width: 100%; height: auto; display: block;" />
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+// ============================================================
+// --- PROPHÉTIES (ADMIN : CRUD / JOUEUR : LECTURE FILTRÉE) ---
+// ============================================================
+function getProphetieBadgeClass(statut) {
+  if (statut === 'Pressentie') return 'pressentie';
+  if (statut === 'Accomplie') return 'accomplie';
+  return 'revelee';
+}
+function getProphetieCardClass(statut) {
+  if (statut === 'Pressentie') return 'statut-pressentie';
+  if (statut === 'Accomplie') return 'statut-accomplie';
+  return 'statut-revelee';
+}
+
+async function loadAdminProphetie() {
+  await loadAdminProphetiePersos();
+  await renderAdminProphetieList();
+}
+
+async function loadAdminProphetiePersos() {
+  const container = document.getElementById('admin-prophetie-persos-list');
+  if (!container) return;
+  container.innerHTML = '<p style="color: gray; font-size: 0.85rem;">Chargement...</p>';
+
+  const { data: fiches } = await supabase.from('fiches_oc').select('id, nom').eq('statut', 'Validée').order('nom');
+  if (!fiches || fiches.length === 0) {
+    container.innerHTML = '<p style="color: gray; font-size: 0.85rem;">Aucune fiche validée.</p>';
+    return;
+  }
+  container.innerHTML = fiches.map(f => 
+    `<label><input type="checkbox" class="prophetie-perso-checkbox" value="${f.id}" /><span>${f.nom}</span></label>`
+  ).join('');
+}
+
+async function renderAdminProphetieList() {
+  const listEl = document.getElementById('admin-prophetie-list');
+  if (!listEl) return;
+  listEl.innerHTML = '<p style="color: gray; text-align: center;">Chargement...</p>';
+
+  const { data: propheties, error } = await supabase.from('propheties').select('*').order('created_at', { ascending: false });
+  if (error || !propheties || propheties.length === 0) {
+    listEl.innerHTML = '<p style="color: gray; text-align: center; padding: 15px;">Aucune prophétie publiée.</p>';
+    return;
+  }
+
+  listEl.innerHTML = '';
+  propheties.forEach(p => {
+    const card = document.createElement('div');
+    card.className = `prophetie-card ${getProphetieCardClass(p.statut)}`;
+    card.innerHTML = `
+      <span class="prophetie-badge-statut ${getProphetieBadgeClass(p.statut)}">${p.statut}</span>
+      <h4 class="prophetie-titre">${p.titre}</h4>
+      <p class="prophetie-source">${p.source}</p>
+      <p class="prophetie-texte">"${p.texte}"</p>
+      <div style="display: flex; gap: 10px; margin-top: 15px;">
+        <button class="btn-action btn-modifier" style="padding: 8px;" onclick="editProphetie(${p.id})">✏️ Modifier</button>
+        <button class="btn-action btn-supprimer" style="padding: 8px;" onclick="supprimerProphetie(${p.id})">🗑️ Supprimer</button>
+      </div>
+    `;
+    listEl.appendChild(card);
+  });
+}
+
+window.submitProphetie = async function() {
+  const titre = document.getElementById('admin-prophetie-titre')?.value?.trim();
+  const source = document.getElementById('admin-prophetie-source')?.value;
+  const texte = document.getElementById('admin-prophetie-texte')?.value?.trim();
+  const statut = document.getElementById('admin-prophetie-statut')?.value;
+
+  if (!titre) return alert("⚠️ Donne un titre à la prophétie.");
+  if (!texte) return alert("⚠️ Écris le texte de la prophétie.");
+
+  const checkedBoxes = document.querySelectorAll('.prophetie-perso-checkbox:checked');
+  const persosIds = Array.from(checkedBoxes).map(cb => cb.value);
+  if (persosIds.length === 0) return alert("⚠️ Coche au moins un personnage concerné.");
+
+  const payload = { titre, source, texte, statut, personnages_ids: persosIds };
+
+  if (currentProphetieEditId) {
+    const { error } = await supabase.from('propheties').update(payload).eq('id', currentProphetieEditId);
+    if (error) return alert("Erreur : " + error.message);
+    alert("✅ Prophétie modifiée !");
+  } else {
+    const { error } = await supabase.from('propheties').insert(payload);
+    if (error) return alert("Erreur : " + error.message);
+    alert("✅ Prophétie publiée !");
+  }
+
+  resetProphetieForm();
+  await renderAdminProphetieList();
+};
+
+window.editProphetie = async function(id) {
+  const { data: p, error } = await supabase.from('propheties').select('*').eq('id', id).single();
+  if (error || !p) return alert("Erreur : prophétie introuvable.");
+
+  currentProphetieEditId = id;
+  document.getElementById('admin-prophetie-form-title').textContent = "Modifier la Prophétie";
+  document.getElementById('admin-prophetie-submit').textContent = "💾 Enregistrer les modifications";
+  document.getElementById('admin-prophetie-cancel').style.display = 'inline-block';
+
+  document.getElementById('admin-prophetie-titre').value = p.titre || '';
+  document.getElementById('admin-prophetie-source').value = p.source || 'Clan des Étoiles';
+  document.getElementById('admin-prophetie-texte').value = p.texte || '';
+  document.getElementById('admin-prophetie-statut').value = p.statut || 'Révélée';
+
+  const idsArray = (p.personnages_ids || []).map(String);
+  document.querySelectorAll('.prophetie-perso-checkbox').forEach(cb => {
+    cb.checked = idsArray.includes(String(cb.value));
+  });
+
+  document.getElementById('admin-prophetie-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+window.resetProphetieForm = function() {
+  currentProphetieEditId = null;
+  document.getElementById('admin-prophetie-form-title').textContent = "Nouvelle Prophétie";
+  document.getElementById('admin-prophetie-submit').textContent = "📤 Publier la Prophétie";
+  document.getElementById('admin-prophetie-cancel').style.display = 'none';
+
+  document.getElementById('admin-prophetie-titre').value = '';
+  document.getElementById('admin-prophetie-source').value = 'Clan des Étoiles';
+  document.getElementById('admin-prophetie-texte').value = '';
+  document.getElementById('admin-prophetie-statut').value = 'Révélée';
+  document.querySelectorAll('.prophetie-perso-checkbox').forEach(cb => cb.checked = false);
+};
+
+window.supprimerProphetie = async function(id) {
+  if (!confirm("⚠️ Supprimer définitivement cette prophétie ?")) return;
+  const { error } = await supabase.from('propheties').delete().eq('id', id);
+  if (error) return alert("Erreur : " + error.message);
+  await renderAdminProphetieList();
+};
+
+async function loadProphetieJoueur() {
+  const listEl = document.getElementById('player-prophetie-list');
+  const videMsg = document.getElementById('player-prophetie-vide-msg');
+  if (!listEl) return;
+
+  listEl.innerHTML = '<p style="color: gray; text-align: center; padding: 15px;">Chargement...</p>';
+  if (videMsg) videMsg.style.display = 'none';
+
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) { listEl.innerHTML = ''; return; }
+
+  const { data: mesFiches } = await supabase.from('fiches_oc').select('id').eq('user_id', user.id).eq('statut', 'Validée');
+  const mesIds = (mesFiches || []).map(f => String(f.id));
+
+  if (mesIds.length === 0) {
+    listEl.innerHTML = '';
+    if (videMsg) {
+      videMsg.textContent = "Vous n'avez aucun personnage validé, donc aucune prophétie ne vous concerne.";
+      videMsg.style.display = 'block';
+    }
+    return;
+  }
+
+  const { data: propheties } = await supabase.from('propheties').select('*').order('created_at', { ascending: false });
+  if (!propheties || propheties.length === 0) {
+    listEl.innerHTML = '';
+    if (videMsg) {
+      videMsg.textContent = "Aucune prophétie ne concerne vos personnages pour le moment.";
+      videMsg.style.display = 'block';
+    }
+    return;
+  }
+
+  playerProphetieCache = propheties.filter(p => 
+    (p.personnages_ids || []).some(id => mesIds.includes(String(id)))
+  );
+
+  bindProphetieFiltres();
+  renderProphetieJoueur();
+}
+
+function bindProphetieFiltres() {
+  document.querySelectorAll('.prophetie-filtre-btn').forEach(btn => {
+    if (btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.prophetie-filtre-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      playerProphetieFiltre = btn.getAttribute('data-statut');
+      renderProphetieJoueur();
+    });
+  });
+}
+
+function renderProphetieJoueur() {
+  const listEl = document.getElementById('player-prophetie-list');
+  const videMsg = document.getElementById('player-prophetie-vide-msg');
+  if (!listEl) return;
+
+  if (playerProphetieCache.length === 0) {
+    listEl.innerHTML = '';
+    if (videMsg) {
+      videMsg.textContent = "Aucune prophétie ne concerne vos personnages pour le moment.";
+      videMsg.style.display = 'block';
+    }
+    return;
+  }
+
+  const filtered = playerProphetieFiltre === 'Toutes'
+    ? playerProphetieCache
+    : playerProphetieCache.filter(p => p.statut === playerProphetieFiltre);
+
+  if (filtered.length === 0) {
+    listEl.innerHTML = '';
+    if (videMsg) {
+      videMsg.textContent = "Aucune prophétie avec ce statut pour vos personnages.";
+      videMsg.style.display = 'block';
+    }
+    return;
+  }
+
+  if (videMsg) videMsg.style.display = 'none';
+  listEl.innerHTML = '';
+  filtered.forEach(p => {
+    const dateStr = p.created_at ? new Date(p.created_at).toLocaleDateString('fr-FR') : '';
+    const card = document.createElement('div');
+    card.className = `prophetie-card ${getProphetieCardClass(p.statut)}`;
+    card.innerHTML = `
+      <span class="prophetie-badge-statut ${getProphetieBadgeClass(p.statut)}">${p.statut}</span>
+      <h4 class="prophetie-titre">${p.titre}</h4>
+      <p class="prophetie-source">${p.source}</p>
+      <p class="prophetie-texte">"${p.texte}"</p>
+      <p class="prophetie-date">Révélée le ${dateStr}</p>
     `;
     listEl.appendChild(card);
   });
