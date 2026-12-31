@@ -2250,7 +2250,7 @@ window.editProphetie = async function(id) {
   document.getElementById('admin-prophetie-cancel').style.display = 'inline-block';
 
   document.getElementById('admin-prophetie-titre').value = p.titre || '';
-  document.getElementById('admin-prophetie-source').value = p.source || 'Clan des Étoiles';
+  document.getElementById('admin-prophetie-source').value = p.source || 'Clan de la Lune';
   document.getElementById('admin-prophetie-texte').value = p.texte || '';
   document.getElementById('admin-prophetie-statut').value = p.statut || 'Révélée';
 
@@ -2269,7 +2269,7 @@ window.resetProphetieForm = function() {
   document.getElementById('admin-prophetie-cancel').style.display = 'none';
 
   document.getElementById('admin-prophetie-titre').value = '';
-  document.getElementById('admin-prophetie-source').value = 'Clan des Étoiles';
+  document.getElementById('admin-prophetie-source').value = 'Clan de la Lune';
   document.getElementById('admin-prophetie-texte').value = '';
   document.getElementById('admin-prophetie-statut').value = 'Révélée';
   document.querySelectorAll('.prophetie-perso-checkbox').forEach(cb => cb.checked = false);
