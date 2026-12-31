@@ -57,7 +57,9 @@ if(btnStart) {
     setTimeout(() => screenCredits.classList.add('active'), 800);
   });
 }
-if(btnContinueCredits) btnContinueCredits.addEventListener('click', () => switchScreen(screenCredits, screenAuth));
+if(btnContinueCredits) {
+  btnContinueCredits.onclick = () => switchScreen(screenCredits, screenAuth);
+}
 
 if(btnDiscordLogin) {
   btnDiscordLogin.addEventListener('click', async () => {
@@ -432,9 +434,11 @@ if(btnNext) btnNext.addEventListener('click', async () => {
         setTimeout(() => { toast.classList.remove('show'); setTimeout(() => toast.classList.add('hidden'), 500); }, 5000);
       }
 
-      document.querySelectorAll('.wizard-form input, .wizard-form textarea').forEach(el => el.value = '');
+      document.querySelectorAll('.wizard-form input[type="text"], .wizard-form input[type="file"], .wizard-form textarea').forEach(el => el.value = '');
       document.querySelectorAll('.wizard-form select').forEach(el => el.selectedIndex = 0);
       document.querySelectorAll('.comp-checkbox').forEach(cb => cb.checked = false);
+      document.querySelectorAll('.stat-slider').forEach(s => s.value = 5);
+      updateStats();
       
       const previewContainer = document.getElementById('image-preview-container');
       if(previewContainer) previewContainer.innerHTML = '';
@@ -1116,7 +1120,7 @@ document.getElementById('btn-open-credits')?.addEventListener('click', () => {
       screenCredits.classList.remove('active'); 
       screenApp.classList.add('active'); 
       btnContinue.textContent = "Entrer dans les Terres du Crépuscule"; 
-      btnContinue.onclick = null; 
+      btnContinue.onclick = () => switchScreen(screenCredits, screenAuth);
       showApp();
     };
   }
@@ -2179,7 +2183,12 @@ async function renderAdminProphetieList() {
   listEl.innerHTML = '<p style="color: gray; text-align: center;">Chargement...</p>';
 
   const { data: propheties, error } = await supabase.from('propheties').select('*').order('created_at', { ascending: false });
-  if (error || !propheties || propheties.length === 0) {
+  if (error) {
+    console.error("Erreur chargement prophéties admin :", error);
+    listEl.innerHTML = `<p style="color: #ef4444; text-align: center; padding: 15px;">Erreur : ${error.message}</p>`;
+    return;
+  }
+  if (!propheties || propheties.length === 0) {
     listEl.innerHTML = '<p style="color: gray; text-align: center; padding: 15px;">Aucune prophétie publiée.</p>';
     return;
   }
@@ -2194,8 +2203,8 @@ async function renderAdminProphetieList() {
       <p class="prophetie-source">${p.source}</p>
       <p class="prophetie-texte">"${p.texte}"</p>
       <div style="display: flex; gap: 10px; margin-top: 15px;">
-        <button class="btn-action btn-modifier" style="padding: 8px;" onclick="editProphetie(${p.id})">✏️ Modifier</button>
-        <button class="btn-action btn-supprimer" style="padding: 8px;" onclick="supprimerProphetie(${p.id})">🗑️ Supprimer</button>
+        <button class="btn-action btn-modifier" style="padding: 8px;" onclick="editProphetie('${p.id}')">✏️ Modifier</button>
+        <button class="btn-action btn-supprimer" style="padding: 8px;" onclick="supprimerProphetie('${p.id}')">🗑️ Supprimer</button>
       </div>
     `;
     listEl.appendChild(card);
@@ -2296,7 +2305,13 @@ async function loadProphetieJoueur() {
     return;
   }
 
-  const { data: propheties } = await supabase.from('propheties').select('*').order('created_at', { ascending: false });
+  const { data: propheties, error } = await supabase.from('propheties').select('*').order('created_at', { ascending: false });
+  if (error) {
+    console.error("Erreur chargement prophéties :", error);
+    listEl.innerHTML = `<p style="color: #ef4444; text-align: center; padding: 15px;">Erreur : ${error.message}</p>`;
+    return;
+  }
+
   if (!propheties || propheties.length === 0) {
     listEl.innerHTML = '';
     if (videMsg) {
