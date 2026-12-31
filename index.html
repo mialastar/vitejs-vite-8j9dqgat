@@ -615,7 +615,17 @@
 
             <!-- Onglet Prophéties -->
             <div id="panel-prophetie" class="panel-content">
-              <p style="color: gray; text-align: center;">Les prophéties apparaîtront ici.</p>
+              <h3 style="color: var(--accent); text-align: center; margin-bottom: 15px;">Prophéties</h3>
+              <div class="prophetie-filtres">
+                <button type="button" class="prophetie-filtre-btn active" data-statut="Toutes">Toutes</button>
+                <button type="button" class="prophetie-filtre-btn" data-statut="Pressentie">Pressentie</button>
+                <button type="button" class="prophetie-filtre-btn" data-statut="Révélée">Révélée</button>
+                <button type="button" class="prophetie-filtre-btn" data-statut="Accomplie">Accomplie</button>
+              </div>
+              <div id="player-prophetie-vide-msg" style="display: none; text-align: center; color: gray; margin: 20px 0; font-size: 0.9rem;">
+                Aucune prophétie ne concerne vos personnages pour le moment.
+              </div>
+              <div id="player-prophetie-list"></div>
             </div>
 
             <!-- Onglet Missions -->
@@ -742,6 +752,58 @@
             <div id="admin-events-list"><p style="color: gray;">Chargement...</p></div>
           </div>
 
+          <div id="admin-view-prophetie" class="view">
+            <h3 class="admin-title">Gestion des Prophéties</h3>
+            <div id="admin-prophetie-form" class="profile-card" style="margin-bottom: 20px;">
+              <h4 id="admin-prophetie-form-title" style="color: var(--accent); margin-bottom: 15px;">Nouvelle Prophétie</h4>
+
+              <div class="form-group">
+                <label>Titre de la prophétie</label>
+                <input type="text" id="admin-prophetie-titre" placeholder="Ex: L'ombre sous la lune" />
+              </div>
+
+              <div class="form-group">
+                <label>Source / Origine</label>
+                <select id="admin-prophetie-source">
+                  <option value="Clan des Étoiles">Clan des Étoiles</option>
+                  <option value="Clan de la Lune">Clan de la Lune</option>
+                  <option value="Clan des Ronces">Clan des Ronces</option>
+                  <option value="Source Lunaire">Source Lunaire</option>
+                  <option value="Vision inconnue">Vision inconnue</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>Statut</label>
+                <select id="admin-prophetie-statut">
+                  <option value="Pressentie">Pressentie</option>
+                  <option value="Révélée" selected>Révélée</option>
+                  <option value="Accomplie">Accomplie</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label>Texte de la prophétie</label>
+                <textarea id="admin-prophetie-texte" rows="4" placeholder="Écris les paroles exactes de la prophétie..."></textarea>
+              </div>
+
+              <div class="form-group">
+                <label>Personnages concernés</label>
+                <div id="admin-prophetie-persos-list" class="arbre-checkbox-list">
+                  <p style="color: gray; font-size: 0.85rem;">Chargement...</p>
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button type="button" id="admin-prophetie-submit" class="btn-primary" style="flex: 1; padding: 12px;" onclick="submitProphetie()">📤 Publier la Prophétie</button>
+                <button type="button" id="admin-prophetie-cancel" class="btn-secondary" style="display: none; padding: 12px;" onclick="resetProphetieForm()">Annuler</button>
+              </div>
+            </div>
+
+            <h4 style="color: var(--accent); margin-bottom: 15px;">Prophéties publiées</h4>
+            <div id="admin-prophetie-list"><p style="color: gray;">Chargement...</p></div>
+          </div>
+
           <div id="admin-view-tickets" class="view"><h3 class="admin-title">Tickets & Support</h3><div id="admin-tickets-list"><p style="color: gray;">Chargement...</p></div></div>
         </div>
 
@@ -751,6 +813,7 @@
           <button type="button" class="nav-btn" data-admin-target="membres"><span class="icon">👥</span><span class="label">Membres</span></button>
           <button type="button" class="nav-btn" data-admin-target="chroniques"><span class="icon">📜</span><span class="label">Chroniques</span></button>
           <button type="button" class="nav-btn" data-admin-target="calendrier"><span class="icon">📅</span><span class="label">Calendrier</span></button>
+          <button type="button" class="nav-btn" data-admin-target="prophetie"><span class="icon">🔮</span><span class="label">Prophéties</span></button>
           <button type="button" class="nav-btn" data-admin-target="tickets"><span class="icon">🎫</span><span class="label">Tickets</span></button>
           <button type="button" class="nav-btn" id="btn-quit-admin" style="color: #ef4444;"><span class="icon">🚪</span><span class="label">Quitter</span></button>
         </nav>
@@ -834,7 +897,7 @@
             </div>
           </div>
 
-        </div> <!-- manquant auparavant : fermeture app-content -->
+        </div>
 
         <nav class="bottom-nav admin-nav" style="border-top-color: #8b5cf6;">
           <button type="button" class="nav-btn active" data-dev-target="accueil"><span class="icon">🔑</span><span class="label">Codes</span></button>
